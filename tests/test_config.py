@@ -17,6 +17,12 @@ def test_settings_accepts_explicit_https_origin() -> None:
     assert settings.cors_origins == ["https://chat.example.test"]
 
 
+def test_settings_normalizes_trailing_origin_slash() -> None:
+    settings = Settings(cors_origins=["https://chat.example.test/"])
+
+    assert settings.cors_origins == ["https://chat.example.test"]
+
+
 @pytest.mark.parametrize(
     "origin",
     [

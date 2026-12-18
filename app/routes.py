@@ -1,124 +1,88 @@
-"""HTTP endpoints for readiness, grounded chat, SSE streaming, and static demo files."""
+"""HTTP endpoints for health, chat, SSE streaming, and local static assets."""
 
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import ValidationError
 
-from app.llm import (
-    LLMProviderError,
-    LLMProviderTimeoutError,
+from app.chat_service import (
+    ChatAnswer,
+    ChatProviderError,
+    ChatProviderTimeoutError,
+    ChatServiceError,
+    ChatSource,
+    KnowledgeUnavailableError,
 )
-from app.rag import ProviderNotConfiguredError
-from app.schemas import ChatEvent, ChatRequest, ChatResponse, HealthResponse
-from app.vector_store import IndexNotReadyError
+from app.chat_service import ChatEvent as ServiceChatEvent
+from app.schemas import ChatEvent as ChatEventSchema
+from app.schemas import (
+    ChatRequest,
+    ChatResponse,
+    HealthResponse,
+    SourceRef,
+)
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.get("/api/health", response_model=HealthResponse)
 def health(request: Request) -> HealthResponse:
-    """Return secret-safe provider and index readiness."""
-    settings = request.app.state.settings
-    index_ready = _index_is_ready(request)
+    """Return provider and index readiness without exposing configuration."""
+    readiness = request.app.state.chat_service.readiness
+    ready = readiness.provider_configured and readiness.index_ready
     return HealthResponse(
-        status="ok" if settings.provider_configured and index_ready else "degraded",
-        provider_configured=settings.provider_configured,
-        index_ready=index_ready,
-        retrieval_top_k=settings.retrieval_top_k,
+        status="ok" if ready else "degraded",
+        provider_configured=readiness.provider_configured,
+        index_ready=readiness.index_ready,
+        retrieval_top_k=readiness.retrieval_top_k,
     )
 
 
 @router.post("/api/chat", response_model=ChatResponse)
 async def chat(body: ChatRequest, request: Request) -> ChatResponse:
-    """Return one grounded answer and source links."""
-    if not _index_is_ready(request):
-        raise HTTPException(status_code=503, detail="The Clockwrk index is not ready.")
-    rag_service = request.app.state.rag_service
+    """Return a validated chat answer and allowlisted source links."""
     try:
-        answer = await rag_service.answer(body.question)
-    except ProviderNotConfiguredError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "The model provider is not configured. Set LLM_BASE_URL, "
-                "LLM_API_KEY, and LLM_MODEL."
-            ),
-        ) from exc
-    except IndexNotReadyError as exc:
-        raise HTTPException(
-            status_code=503, detail="The Clockwrk index is not ready."
-        ) from exc
-    except LLMProviderTimeoutError as exc:
-        raise HTTPException(
-            status_code=504,
-            detail="The model provider timed out. Please try again.",
-        ) from exc
-    except LLMProviderError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="The model provider could not complete the request.",
-        ) from exc
-    return ChatResponse(
-        answer=answer.text,
-        sources=list(answer.sources),
-        refused=answer.refused,
-    )
+        answer = await request.app.state.chat_service.answer(body.question)
+        return _to_chat_response(answer)
+    except KnowledgeUnavailableError as exc:
+        raise _http_error(exc) from exc
+    except ChatProviderTimeoutError as exc:
+        raise _http_error(exc) from exc
+    except ChatProviderError as exc:
+        raise _http_error(exc) from exc
+    except ChatServiceError as exc:
+        raise _http_error(exc) from exc
 
 
 @router.post("/api/chat/stream")
 async def chat_stream(body: ChatRequest, request: Request) -> StreamingResponse:
-    """Stream grounded answer deltas and citations as Server-Sent Events."""
-    if not _index_is_ready(request):
-        raise HTTPException(status_code=503, detail="The Clockwrk index is not ready.")
-    settings = request.app.state.settings
-    rag_service = request.app.state.rag_service
-    if (
-        not settings.provider_configured
-        or getattr(rag_service, "provider", None) is None
-    ):
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "The model provider is not configured. Set LLM_BASE_URL, "
-                "LLM_API_KEY, and LLM_MODEL."
-            ),
-        )
+    """Stream response deltas, sources, and completion as Server-Sent Events."""
+    try:
+        events = request.app.state.chat_service.stream(body.question)
+    except ChatServiceError as exc:
+        raise _http_error(exc) from exc
 
     async def event_stream() -> AsyncIterator[str]:
         try:
-            async for event in rag_service.stream(body.question):
-                yield _format_sse(event)
+            async for event in events:
+                yield _format_sse(_to_event_schema(event))
         except asyncio.CancelledError:
             raise
-        except ProviderNotConfiguredError:
-            yield _format_sse(
-                ChatEvent(
-                    event="error", message="The model provider is not configured."
-                )
-            )
-        except IndexNotReadyError:
-            yield _format_sse(
-                ChatEvent(event="error", message="The Clockwrk index is not ready.")
-            )
-        except LLMProviderTimeoutError:
-            yield _format_sse(
-                ChatEvent(event="error", message="The model provider timed out.")
-            )
-        except LLMProviderError:
-            yield _format_sse(
-                ChatEvent(
-                    event="error",
-                    message="The model provider could not complete the request.",
-                )
-            )
+        except ChatServiceError as exc:
+            yield _format_sse(_safe_error_event(exc))
         except Exception:
+            logger.error("Unexpected failure during streamed chat response.")
             yield _format_sse(
-                ChatEvent(event="error", message="The response could not be completed.")
+                ChatEventSchema(
+                    event="error", message="The response could not be completed."
+                )
             )
 
     return StreamingResponse(
@@ -134,35 +98,101 @@ async def chat_stream(body: ChatRequest, request: Request) -> StreamingResponse:
 
 @router.get("/widget.js", include_in_schema=False)
 def widget_bundle(request: Request) -> FileResponse:
-    """Serve the generated embeddable widget bundle."""
+    """Serve the vanilla JavaScript embed entry point."""
     return _static_file(request, "widget.js", "application/javascript")
-
-
-@router.get("/demo.js", include_in_schema=False)
-def demo_bundle(request: Request) -> FileResponse:
-    """Serve the generated demo-page animation bundle."""
-    return _static_file(request, "demo.js", "application/javascript")
 
 
 @router.get("/demo", include_in_schema=False)
 def demo_page(request: Request) -> FileResponse:
-    """Serve the local demonstration page."""
+    """Serve the local gray demo page."""
     return _static_file(request, "demo.html", "text/html")
 
 
-def _index_is_ready(request: Request) -> bool:
+def _http_error(error: ChatServiceError) -> HTTPException:
+    """Translate service exceptions to safe HTTP response messages."""
+    if isinstance(error, KnowledgeUnavailableError):
+        return HTTPException(
+            status_code=503,
+            detail="The Clockwrk knowledge service is not configured.",
+        )
+    if isinstance(error, ChatProviderTimeoutError):
+        return HTTPException(
+            status_code=504,
+            detail="The model provider timed out. Please try again.",
+        )
+    return HTTPException(
+        status_code=502,
+        detail="The model provider could not complete the request.",
+    )
+
+
+def _to_chat_response(answer: ChatAnswer) -> ChatResponse:
+    """Convert a domain answer into the validated public response model."""
     try:
-        return bool(request.app.state.vector_store.active_collection_name)
-    except Exception:
-        return False
+        return ChatResponse(
+            answer=answer.text,
+            sources=[_to_source_ref(source) for source in answer.sources],
+            refused=answer.refused,
+        )
+    except ValidationError as exc:
+        raise ChatProviderError("Provider returned invalid answer metadata.") from exc
 
 
-def _format_sse(event: ChatEvent) -> str:
+def _to_event_schema(event: ServiceChatEvent) -> ChatEventSchema:
+    """Convert a service event into a safe public SSE payload."""
+    if event.event == "error":
+        return _safe_error_event(ChatProviderError("Provider emitted an error."))
+    try:
+        sources = (
+            [_to_source_ref(source) for source in event.sources]
+            if event.sources is not None
+            else None
+        )
+        return ChatEventSchema(
+            event=event.event,
+            text=event.text,
+            sources=sources,
+            message=None,
+        )
+    except ValidationError as exc:
+        raise ChatProviderError("Provider returned invalid source metadata.") from exc
+
+
+def _to_source_ref(source: ChatSource) -> SourceRef:
+    """Validate one domain source before exposing it to the browser."""
+    try:
+        return SourceRef(
+            url=source.url,
+            page_title=source.page_title,
+            section_heading=source.section_heading,
+        )
+    except ValidationError as exc:
+        raise ChatProviderError("Provider returned an untrusted source URL.") from exc
+
+
+def _safe_error_event(error: ChatServiceError) -> ChatEventSchema:
+    """Create an error event without leaking provider exception details."""
+    if isinstance(error, KnowledgeUnavailableError):
+        message = "The Clockwrk knowledge service is not configured."
+    elif isinstance(error, ChatProviderTimeoutError):
+        message = "The model provider timed out. Please try again."
+    else:
+        message = "The model provider could not complete the request."
+    return ChatEventSchema(
+        event="error",
+        message=message,
+    )
+
+
+def _format_sse(event: ChatEventSchema) -> str:
+    """Serialize one validated event using the SSE wire format."""
     return f"event: {event.event}\ndata: {event.model_dump_json(exclude_none=True)}\n\n"
 
 
 def _static_file(request: Request, name: str, media_type: str) -> FileResponse:
-    path = Path(request.app.state.static_dir) / name
-    if not path.is_file():
+    """Serve a named asset only when it exists beneath the static directory."""
+    static_root = Path(request.app.state.static_dir).resolve()
+    path = (static_root / name).resolve()
+    if path.parent != static_root or not path.is_file():
         raise HTTPException(status_code=404, detail="Static asset is not available.")
     return FileResponse(path, media_type=media_type)
