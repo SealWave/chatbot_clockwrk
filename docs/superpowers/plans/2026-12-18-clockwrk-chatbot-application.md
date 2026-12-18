@@ -365,7 +365,7 @@ app = create_app()
 
 - [x] **Step 5: Update the AI log and inspect final state.** Record implemented files and actual test/lint results in `AI-LOG.md`; note that the RAG and LLM provider were not supplied or verified. Run `git diff --check`, inspect `git status --short`, and confirm README commands and widget URLs match the implementation.
 
-- [ ] **Step 6: Commit the documentation and browser verification.** Commit `README.md`, `tests/test_widget_browser.py`, and `AI-LOG.md` with message `docs: document Clockwrk chatbot setup`.
+- [x] **Step 6: Commit the documentation and browser verification.** Commit `README.md`, `tests/test_widget_browser.py`, and `AI-LOG.md` with message `docs: document Clockwrk chatbot setup`.
 
 ## Spec coverage self-review
 
