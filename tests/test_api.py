@@ -87,6 +87,20 @@ class UnexpectedChatService(FakeChatService):
         raise ChatServiceError("private exception detail")
 
 
+class RuntimeFailureChatService(FakeChatService):
+    """Service that raises an unexpected error before returning a response."""
+
+    async def answer(self, question: str) -> ChatAnswer:
+        raise RuntimeError("private implementation detail")
+
+
+class RuntimeFailureStreamChatService(FakeChatService):
+    """Service that fails synchronously while creating its event stream."""
+
+    def stream(self, question: str) -> AsyncIterator[ServiceEvent]:
+        raise RuntimeError("private stream setup detail")
+
+
 class InvalidSourceChatService(FakeChatService):
     """Service that returns a source outside the public allowlist."""
 
@@ -273,6 +287,30 @@ def test_unexpected_chat_error_does_not_expose_details() -> None:
         "The model provider could not complete the request."
     )
     assert "private exception detail" not in response.text
+
+
+def test_unexpected_chat_failure_is_sanitized() -> None:
+    response = make_client(RuntimeFailureChatService()).post(
+        "/api/chat", json={"question": "What does Clockwrk offer?"}
+    )
+
+    assert response.status_code == 502
+    assert response.json() == {
+        "detail": "The model provider could not complete the request."
+    }
+    assert "private implementation detail" not in response.text
+
+
+def test_unexpected_stream_setup_failure_is_sanitized() -> None:
+    response = make_client(RuntimeFailureStreamChatService()).post(
+        "/api/chat/stream", json={"question": "What does Clockwrk offer?"}
+    )
+
+    assert response.status_code == 502
+    assert response.json() == {
+        "detail": "The model provider could not complete the request."
+    }
+    assert "private stream setup detail" not in response.text
 
 
 def test_malformed_answer_returns_safe_502() -> None:
@@ -479,8 +517,10 @@ def test_unexpected_stream_error_becomes_generic_sse_error() -> None:
     assert "private unexpected detail" not in response.text
 
 
-def test_unavailable_widget_asset_returns_safe_404() -> None:
-    response = make_client(FakeChatService()).get("/widget.js")
+def test_unavailable_widget_asset_returns_safe_404(tmp_path: Path) -> None:
+    client = make_client(FakeChatService())
+    client.app.state.static_dir = tmp_path
+    response = client.get("/widget.js")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Static asset is not available."}

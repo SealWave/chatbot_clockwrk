@@ -59,6 +59,12 @@ async def chat(body: ChatRequest, request: Request) -> ChatResponse:
         raise _http_error(exc) from exc
     except ChatServiceError as exc:
         raise _http_error(exc) from exc
+    except Exception as exc:
+        logger.error("Unexpected failure during chat response.")
+        raise HTTPException(
+            status_code=502,
+            detail="The model provider could not complete the request.",
+        ) from exc
 
 
 @router.post("/api/chat/stream")
@@ -68,6 +74,12 @@ async def chat_stream(body: ChatRequest, request: Request) -> StreamingResponse:
         events = request.app.state.chat_service.stream(body.question)
     except ChatServiceError as exc:
         raise _http_error(exc) from exc
+    except Exception as exc:
+        logger.error("Unexpected failure while starting streamed chat response.")
+        raise HTTPException(
+            status_code=502,
+            detail="The model provider could not complete the request.",
+        ) from exc
 
     async def event_stream() -> AsyncIterator[str]:
         try:
