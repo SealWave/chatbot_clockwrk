@@ -6,7 +6,7 @@
 
 **Architecture:** FastAPI routes adapt HTTP and SSE to a small `ChatService` protocol. `GreetingFirstChatService` handles greetings before delegating other questions to a replaceable `KnowledgeProvider`; the default provider reports that knowledge search is unavailable. A single vanilla JavaScript entry script creates a Shadow DOM widget and serves both the local demo and external embed installs.
 
-**Tech Stack:** Python 3.11+, FastAPI, Pydantic v2, pydantic-settings, pytest, pytest-cov, httpx, Playwright, vanilla JavaScript (ES2023), Node.js, Jest, jsdom, ESLint.
+**Tech Stack:** Python 3.11+, FastAPI, Pydantic v2, pydantic-settings, pytest, pytest-cov, httpx2, Playwright, vanilla JavaScript (ES2023), Node.js, Jest, jsdom, ESLint.
 
 ## Global Constraints
 
@@ -40,6 +40,7 @@
 - `tests/test_api.py` — Health, chat, validation, CORS, SSE, and static route contracts.
 - `tests/test_widget_browser.py` — Local FastAPI plus Playwright check of actual widget/API communication.
 - `tests/widget.test.js` — jsdom tests for widget creation, API configuration, response rendering, and failure states.
+- `tests/widget-installation.test.js` — widget discovery and fallback API URL tests.
 - `README.md` — Install/run/test/demo/embed instructions and integration boundary.
 - `AI-LOG.md` — Factual chronological record of requests, generated changes, user decisions, errors, and checks.
 
@@ -336,33 +337,33 @@ app = create_app()
 
 **Interfaces:** Load with `<script src="http://localhost:8000/widget.js"></script>`. Optional `data-api-url="https://api.example.test"` sets the API base; absence uses `new URL(script.src).origin`. Widget controls use accessible names `Open Clockwrk chat`, `Close chat`, and `Send message`.
 
-- [ ] **Step 1: Write jsdom tests against the actual widget entry.** Load `widget.js` in a jsdom window with a mocked current script and `fetch`. Assert one Shadow DOM host is mounted, the configured base URL is used, opening the launcher shows the panel, a successful SSE response progressively fills the assistant message and source links, an HTTP failure displays a retryable error, and user text is inserted as text rather than interpreted as markup.
+- [x] **Step 1: Write jsdom tests against the actual widget entry.** Load `widget.js` in a jsdom window with a mocked current script and `fetch`. Assert one Shadow DOM host is mounted, the configured base URL is used, opening the launcher shows the panel, a successful SSE response progressively fills the assistant message and source links, an HTTP failure displays a retryable error, and user text is inserted as text rather than interpreted as markup.
 
-- [ ] **Step 2: Add the demo host.** Create `app/static/demo.html` with a plain gray full-viewport body, the text `website here`, and the exact widget script source `/widget.js`; do not add navigation, cards, or marketing copy.
+- [x] **Step 2: Add the demo host.** Create `app/static/demo.html` with a plain gray full-viewport body, the text `website here`, and the exact widget script source `/widget.js`; do not add navigation, cards, or marketing copy.
 
-- [ ] **Step 3: Emit the design preflight and build the widget shell.** Before writing widget UI code, print the requested `<design_plan>` block with the deterministic layout/font/motion simulation and verification checklist. Record that the page-level AIDA, hero, bento, and GSAP structures are omitted to preserve the user's explicit blank gray demo page. Then read `document.currentScript`, create a fixed host element, and attach an open Shadow Root. Inject widget-only CSS using a Geist-first system font stack, the black/white/lime palette, rounded panel, launcher, responsive panel dimensions, loading/error states, focus visibility, reduced-motion handling, and CSS transitions for open/close. Use DOM element creation and `textContent` for all conversation content; add JSDoc to the SSE parser and other complex functions.
+- [x] **Step 3: Emit the design preflight and build the widget shell.** Before writing widget UI code, print the requested `<design_plan>` block with the deterministic layout/font/motion simulation and verification checklist. Record that the page-level AIDA, hero, bento, and GSAP structures are omitted to preserve the user's explicit blank gray demo page. Then read `document.currentScript`, create a fixed host element, and attach an open Shadow Root. Inject widget-only CSS using a Geist-first system font stack, the black/white/lime palette, rounded panel, launcher, responsive panel dimensions, loading/error states, focus visibility, reduced-motion handling, and CSS transitions for open/close. Use DOM element creation and `textContent` for all conversation content; add JSDoc to the SSE parser and other complex functions.
 
-- [ ] **Step 4: Implement chat behavior.** Add welcome content, messages, input, submit and close controls, Enter-to-send behavior, disabled/loading state, accessible `aria-label`, `aria-live`, focus handling, and Escape-to-close. Disable repeated sends while a response is active and restore controls in `finally`.
+- [x] **Step 4: Implement chat behavior.** Add welcome content, messages, input, submit and close controls, Enter-to-send behavior, disabled/loading state, accessible `aria-label`, `aria-live`, focus handling, and Escape-to-close. Disable repeated sends while a response is active and restore controls in `finally`.
 
-- [ ] **Step 5: Implement transport and citations.** POST `{ "question": "..." }` to `/api/chat/stream` using `fetch` and an `AbortController`. Parse SSE frames across chunk boundaries, append `delta` text to the current assistant node, render `sources` as anchors only after HTTPS `clockwrk.io` URL validation, and display safe server/network errors with a retry button.
+- [x] **Step 5: Implement transport and citations.** POST `{ "question": "..." }` to `/api/chat/stream` using `fetch` and an `AbortController`. Parse SSE frames across chunk boundaries, append `delta` text to the current assistant node, render `sources` as anchors only after HTTPS `clockwrk.io` URL validation, and display safe server/network errors with a retry button.
 
-- [ ] **Step 6: Run frontend tests and lint.** Run `npm test`, `npm run test:coverage`, and `npm run lint`. Require Jest coverage of at least 85% lines, statements, and functions plus 80% branches for `app/static/widget.js`; expected result is no lint errors and all widget tests pass.
+- [x] **Step 6: Run frontend tests and lint.** Run `npm test`, `npm run test:coverage`, and `npm run lint`. Require Jest coverage of at least 85% lines, statements, and functions plus 80% branches for `app/static/widget.js`; expected result is no lint errors and all widget tests pass.
 
-- [ ] **Step 7: Commit the widget task.** Commit `app/static/widget.js`, `app/static/demo.html`, `tests/widget.test.js`, and JavaScript tool configuration with message `feat: add embeddable Clockwrk chat widget`.
+- [x] **Step 7: Commit the widget task.** Commit `app/static/widget.js`, `app/static/demo.html`, `tests/widget.test.js`, and JavaScript tool configuration with message `feat: add embeddable Clockwrk chat widget`.
 
 ## Task 5: Verify browser communication and document setup
 
 **Files:** Create `tests/test_widget_browser.py`; create `README.md`; update `AI-LOG.md`.
 
-- [ ] **Step 1: Write a Playwright browser smoke test.** Start `uvicorn` on an ephemeral localhost port with an injected fake chat service. Open `/demo` in Chromium, open the chat, send `Good morning`, and assert the streamed assistant text appears. Send a knowledge question with the unavailable default provider and assert the panel presents its retryable error without crashing.
+- [x] **Step 1: Write a Playwright browser smoke test.** Start `uvicorn` on an ephemeral localhost port using the default unavailable provider. Open `/demo` in Chromium, open the chat, send `Good morning`, and assert the streamed assistant text appears. Send a knowledge question and assert the panel presents its retryable error without crashing.
 
-- [ ] **Step 2: Exercise the configurable API base.** In a browser test page, load `/widget.js` with `data-api-url` set to the running test API base and assert requests go to that base. Load it again without `data-api-url` and assert the script origin is used.
+- [x] **Step 2: Exercise the configurable API base.** In a browser test page, load `/widget.js` with `data-api-url` set to the running test API on a separate `localhost` origin and assert requests go to that base. The demo page exercises the default script-origin base. jsdom also checks invalid config fallback.
 
-- [ ] **Step 3: Document local setup.** In `README.md`, explain Python 3.11+, `python -m venv .venv`, activation, `python -m pip install -e '.[dev]'`, `python -m playwright install chromium`, environment variables `CORS_ORIGINS` and `RETRIEVAL_TOP_K`, and `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`. Link `/demo`, show the exact requested script tag, and show a tag with `data-api-url` override. State that greetings work now and knowledge questions require a future provider.
+- [x] **Step 3: Document local setup.** In `README.md`, explain Python 3.11+, `python -m venv .venv`, activation, `python -m pip install -e '.[dev]'`, `python -m playwright install chromium`, environment variables `CORS_ORIGINS` and `RETRIEVAL_TOP_K`, and `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000`. Link `/demo`, show the exact requested script tag, and show a tag with `data-api-url` override. State that greetings work now and knowledge questions require a future provider.
 
-- [ ] **Step 4: Run browser and full verification.** Run `python -m pytest tests/test_widget_browser.py -q`, `python -m pytest --cov=app --cov-report=term-missing --cov-fail-under=90`, `npm test`, `npm run test:coverage`, `npm run lint`, `python -m black --check app tests`, `python -m ruff check app tests`, and `python -m mypy --strict app`. Expected: Python coverage is at least 90%, Jest line/statement/function coverage is at least 85% with at least 80% branches, and all checkers report no issues.
+- [x] **Step 4: Run browser and full verification.** Run `python -m pytest tests/test_widget_browser.py -q`, `python -m pytest --cov=app --cov-report=term-missing --cov-fail-under=90`, `npm test`, `npm run test:coverage`, `npm run lint`, `python -m black --check app tests`, `python -m ruff check app tests`, and `python -m mypy --strict app`. Expected: Python coverage is at least 90%, Jest line/statement/function coverage is at least 85% with at least 80% branches, and all checkers report no issues.
 
-- [ ] **Step 5: Update the AI log and inspect final state.** Record implemented files and actual test/lint results in `AI-LOG.md`; note that the RAG and LLM provider were not supplied or verified. Run `git diff --check`, inspect `git status --short`, and confirm README commands and widget URLs match the implementation.
+- [x] **Step 5: Update the AI log and inspect final state.** Record implemented files and actual test/lint results in `AI-LOG.md`; note that the RAG and LLM provider were not supplied or verified. Run `git diff --check`, inspect `git status --short`, and confirm README commands and widget URLs match the implementation.
 
 - [ ] **Step 6: Commit the documentation and browser verification.** Commit `README.md`, `tests/test_widget_browser.py`, and `AI-LOG.md` with message `docs: document Clockwrk chatbot setup`.
 

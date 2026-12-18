@@ -15,13 +15,15 @@ export default [
     },
   },
   {
-    files: ["tests/widget.test.js"],
+    files: ["tests/**/*.test.js"],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: "module",
       globals: {
+        ...globals.browser,
         ...globals.node,
         afterEach: "readonly",
+        beforeAll: "readonly",
         beforeEach: "readonly",
         describe: "readonly",
         expect: "readonly",
