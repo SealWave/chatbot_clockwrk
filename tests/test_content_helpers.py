@@ -168,6 +168,27 @@ def test_embedder_empty_input_does_not_load_model() -> None:
     assert embedder.embed_documents([]) == []
 
 
+def test_embedder_falls_back_to_legacy_encode_signature() -> None:
+    class LegacyModel:
+        def encode(
+            self,
+            sentences: Sequence[str],
+            *,
+            normalize_embeddings: bool,
+            convert_to_numpy: bool,
+        ) -> list[list[float]]:
+            del normalize_embeddings, convert_to_numpy
+            return [[3.0, 4.0] for _ in sentences]
+
+    embedder = Embedder(model_factory=lambda _: LegacyModel())  # type: ignore[arg-type]
+    assert embedder.embed_query("question") == pytest.approx([0.6, 0.8])
+
+
+def test_embedder_reports_model_load_failure() -> None:
+    with pytest.raises(RuntimeError, match="Could not load embedding model"):
+        Embedder().embed_query("question")
+
+
 def test_embedder_normalizes_vectors_and_uses_configured_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

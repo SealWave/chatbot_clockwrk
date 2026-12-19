@@ -129,6 +129,55 @@ def test_malformed_chroma_result_is_reported_without_document_text() -> None:
     assert "private contents" not in str(error.value)
 
 
+def test_store_safely_wraps_collection_failures_and_empty_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = FakeClient()
+    store = ChromaVectorStore(Settings(), client=client)
+
+    def fail(*_: Any, **__: Any) -> None:
+        raise RuntimeError("private backend details")
+
+    monkeypatch.setattr(client.collection, "count", fail)
+    with pytest.raises(ChromaStoreError, match="count failed"):
+        store.count()
+    monkeypatch.setattr(client.collection, "count", lambda: 0)
+    assert store.get_all() == []
+    assert store.query([1.0], top_k=0) == []
+    monkeypatch.setattr(client.collection, "upsert", fail)
+    with pytest.raises(ChromaStoreError, match="upsert failed"):
+        store.upsert([record()])
+    monkeypatch.setattr(client.collection, "delete", fail)
+    with pytest.raises(ChromaStoreError, match="delete failed"):
+        store.delete(["chunk-1"])
+
+
+def test_store_rejects_misaligned_columns_and_invalid_id_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = FakeClient()
+    store = ChromaVectorStore(Settings(), client=client)
+    monkeypatch.setattr(
+        client.collection,
+        "get",
+        lambda **_: {"ids": ["a"], "documents": [], "metadatas": []},
+    )
+    with pytest.raises(ChromaStoreError, match="misaligned"):
+        store.get_page("https://clockwrk.io")
+    monkeypatch.setattr(client.collection, "get", lambda **_: {"ids": [1]})
+    with pytest.raises(ChromaStoreError, match="invalid IDs"):
+        store.get_all_ids()
+
+
+def test_store_wraps_collection_creation_failure() -> None:
+    class FailingClient:
+        def get_or_create_collection(self, **_: Any) -> None:
+            raise RuntimeError("private detail")
+
+    with pytest.raises(ChromaStoreError, match="initialization failed"):
+        ChromaVectorStore(Settings(), client=FailingClient())
+
+
 def test_real_persistent_chroma_roundtrip(tmp_path: Path) -> None:
     chromadb = pytest.importorskip("chromadb")
     path = tmp_path / "chroma"
@@ -139,6 +188,10 @@ def test_real_persistent_chroma_roundtrip(tmp_path: Path) -> None:
 
     reopened = ChromaVectorStore(
         settings, client=chromadb.PersistentClient(path=str(path))
+    )
+    assert reopened.get_all_ids() == {"chunk-1"}
+    assert reopened.get_page("https://clockwrk.io/services")[0].chunk.text == (
+        "pricing answer"
     )
     match = reopened.query([1.0, 0.0], top_k=1)[0]
     assert match.chunk.source_url == "https://clockwrk.io/services"

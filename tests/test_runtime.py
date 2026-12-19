@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
 
+import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
@@ -52,6 +53,8 @@ class FakeEmbeddingModel:
 
 
 class FakeLLM:
+    closed = False
+
     async def complete(self, messages: Sequence[Message]) -> str:
         del messages
         return "Clockwrk answer"
@@ -64,16 +67,20 @@ class FakeLLM:
 
         return events()
 
+    async def close(self) -> None:
+        self.closed = True
+
 
 def test_local_app_builds_indexed_service_and_greetings_work_without_index() -> None:
     from content.embeddings import Embedder
 
     settings = Settings(_env_file=None, llm_api_key=SecretStr("test-key"))  # type: ignore[call-arg]
+    llm = FakeLLM()
     application = create_local_app(
         settings,
         store=EmptyStore(),
         embedder=Embedder(model_factory=lambda _: FakeEmbeddingModel()),
-        llm=FakeLLM(),
+        llm=llm,
     )
     with TestClient(application) as client:
         greeting = client.post("/api/chat", json={"question": "Good morning"})
@@ -84,6 +91,7 @@ def test_local_app_builds_indexed_service_and_greetings_work_without_index() -> 
     assert health.status_code == 200
     assert health.json()["provider_configured"] is True
     assert health.json()["index_ready"] is False
+    assert llm.closed is True
 
 
 def test_local_app_stays_available_without_configured_key() -> None:
@@ -95,3 +103,27 @@ def test_local_app_stays_available_without_configured_key() -> None:
 
     assert response.status_code == 200
     assert health.json()["provider_configured"] is False
+
+
+def test_local_app_falls_back_when_index_extra_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib.util
+
+    monkeypatch.setattr(importlib.util, "find_spec", lambda _: None)
+    settings = Settings(
+        _env_file=None, llm_api_key=SecretStr("test-key")
+    )  # type: ignore[call-arg]
+    with TestClient(create_local_app(settings)) as client:
+        health = client.get("/api/health")
+    assert health.json()["provider_configured"] is False
+
+
+def test_local_app_creates_configured_provider_without_network_request() -> None:
+    settings = Settings(
+        _env_file=None, llm_api_key=SecretStr("test-key")
+    )  # type: ignore[call-arg]
+    with TestClient(create_local_app(settings, store=EmptyStore())) as client:
+        health = client.get("/api/health")
+    assert health.json()["provider_configured"] is True
+    assert health.json()["index_ready"] is False

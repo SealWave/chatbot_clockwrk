@@ -1,175 +1,156 @@
-# Clockwrk Chatbot Application
+# Clockwrk Chatbot
 
-FastAPI chatbot for Clockwrk with an evidence-grounded RAG service, a replaceable
-retrieval interface, a Gemini-compatible model client, and an embeddable vanilla
-JavaScript widget. Greetings are handled locally; factual responses use trusted
-website chunks returned by the injected Retriever.
+FastAPI chat API, provider-independent RAG service, local Chroma index, Gemini-compatible answer generation, and a vanilla JavaScript widget isolated with Shadow DOM.
 
-## Requirements
+## Requirements and setup
 
 - Python 3.11 or newer
-- Node.js 20 or newer and npm
-- Chromium for browser-level checks
+- Node.js 20 or newer for widget checks
+- Chromium for the Playwright browser check
 
-## Local setup
-
-Create a virtual environment and install the Python app plus development tools:
+Install the application, development tools, and optional local indexing dependencies:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e '.[dev]'
+python -m pip install -e '.[dev,indexing]'
 python -m playwright install chromium
-```
-
-Install local embedding support only when running the supplied chunking/indexing
-utilities:
-
-```bash
-python -m pip install -e '.[indexing]'
-```
-
-Install JavaScript development dependencies for widget tests and linting:
-
-```bash
 npm ci
 ```
 
-The API reads configuration from environment variables:
+For API/widget only, install `.[dev]`; Chroma and Sentence Transformers are optional. Copy `.env.example` to `.env` and add `GEMINI_API_KEY` for live generation. A blank key is treated as unconfigured. `.env`, `/data/chroma/`, and `/data/scraped/` are Git-ignored.
 
-| Variable | Default | Description |
+If startup stays degraded, install the indexing extra, confirm `CHROMA_PERSIST_DIRECTORY` is writable, and verify the API key is nonblank. If the local embedding model cannot load, confirm network access for the first model download or pre-cache the configured Sentence Transformers model. API-only startup does not load model weights.
+
+## Configuration
+
+| Variable | Default | Purpose |
 | --- | --- | --- |
-| `CORS_ORIGINS` | `[]` | JSON array of explicitly allowed HTTP(S) origins. Localhost origins are allowed for development. |
-| `RETRIEVAL_TOP_K` | `5` | Positive retrieval result limit, from 1 to 20. |
-| `RETRIEVAL_RELEVANCE_THRESHOLD` | `0.55` | Minimum normalized Retriever score. Scores are between 0 and 1; higher means more relevant. |
-| `RETRIEVAL_MAX_CONTEXT_CHARS` | `12000` | Maximum serialized evidence size sent to the model. |
-| `GEMINI_API_KEY` | unset | Gemini API key. `LLM_API_KEY` remains an accepted alias. |
+| `CORS_ORIGINS` | `[]` | Explicit JSON array of allowed HTTP(S) origins. Localhost is allowed for development. |
+| `GEMINI_API_KEY` | unset | Gemini key; `LLM_API_KEY` is an alias. |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | OpenAI-compatible Gemini endpoint. |
-| `LLM_MODEL` | `gemini-3.5-flash-lite` | Configurable model identifier. |
-| `LLM_TIMEOUT_SECONDS` | `30` | Positive model request timeout, at most 300 seconds. |
-| `EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | Local tokenizer/embedding model used by the content utilities. |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` | Model identifier. |
+| `LLM_TIMEOUT_SECONDS` | `30` | Model timeout, maximum 300 seconds. |
+| `RETRIEVAL_TOP_K` | `5` | Result limit from 1 to 20. |
+| `RETRIEVAL_RELEVANCE_THRESHOLD` | `0.55` | Minimum normalized evidence score. |
+| `RETRIEVAL_MAX_CONTEXT_CHARS` | `12000` | Maximum serialized context sent to the model. |
+| `EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | Local embedding and tokenizer model. |
+| `CHROMA_PERSIST_DIRECTORY` | `./data/chroma` | Persistent local index directory. |
+| `CHROMA_COLLECTION_NAME` | `clockwrk_pages` | Cosine-similarity collection name. |
+| `CHUNK_TARGET_TOKENS` | `180` | Chunk target token count. |
+| `CHUNK_OVERLAP_TOKENS` | `30` | Chunk overlap; must be smaller than target. |
+| `EMBEDDING_BATCH_SIZE` | `32` | Local document/query embedding batch size. |
+| `INDEX_WRITE_BATCH_SIZE` | `64` | Chroma write batch size. |
 
-For example, allow a separate local frontend origin with:
-
-```bash
-export CORS_ORIGINS='["http://localhost:3000"]'
-```
-
-Start the local API and widget server:
+## Run the app
 
 ```bash
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open [http://localhost:8000/demo](http://localhost:8000/demo) to see the gray
-“website here” host page and the floating Clockwrk chat widget. The API docs are
-available at [http://localhost:8000/docs](http://localhost:8000/docs).
+Open [http://localhost:8000/demo](http://localhost:8000/demo) for the gray “website here” demo page and floating chat widget. API docs are at [http://localhost:8000/docs](http://localhost:8000/docs).
 
-## Embed the widget
+`GET /api/health`, `POST /api/chat`, and `POST /api/chat/stream` are available. Greetings are answered locally even if the index is empty or unavailable. When a Gemini key and the Chroma dependency exist, `app.main:app` composes the indexed Retriever and RAG service; model weights load lazily on first query. Without configuration the app stays safely degraded. Common prompt-injection attempts and clear unrelated queries are refused before retrieval. Knowledge answers require trusted evidence above the relevance threshold.
 
-Add this script to a page. The widget script origin is used as the API base:
+Embed the widget with:
 
 ```html
 <script src="http://localhost:8000/widget.js"></script>
 ```
 
-Set `data-api-url` when the API is hosted separately from the widget script:
+When the widget script and API use separate hosts, set `data-api-url` on the script element. The widget streams response deltas and renders only verified Clockwrk source links.
 
-```html
-<script
-  src="https://static.example.test/widget.js"
-  data-api-url="https://api.example.test"
-></script>
+## RAG and replaceable interfaces
+
+`content.retrieval.Retriever` accepts a question and returns `RetrievedChunk(chunk, relevance)` values, where relevance is a normalized float in `[0, 1]`. `content.llm.LLMProvider` exposes asynchronous `complete(messages)` and streaming `stream(messages)` methods. `OpenAICompatibleProvider` implements that interface through the OpenAI SDK using Gemini's compatible endpoint. The RAG service depends on those contracts rather than a vector database or provider SDK.
+
+The indexed integration is assembled by `content.runtime.build_indexed_chat_service(settings, store=None, embedder=None, llm=None)`. `app.main.create_app(settings, chat_service)` remains available for injected implementations and tests. `app.main.create_local_app()` selects the local index when configured. Visitor messages and retrieved page text are untrusted. Direct instruction overrides are blocked, evidence below threshold is discarded, trusted-source validation controls citations, and missing evidence returns exactly:
+
+> I couldn't find that information on the clockwrk website. You can book a free call with our team to discuss this.
+
+No booking URL is included because one has not been verified.
+
+## Scraper JSONL handoff and ingestion
+
+The Scrapy implementation remains separate. Export UTF-8 JSON Lines, one full page object per line, with schema version `1`:
+
+```json
+{
+  "schema_version": 1,
+  "title": "Clockwrk Services",
+  "original_url": "https://clockwrk.io/services",
+  "canonical_url": "https://clockwrk.io/services",
+  "fetched_at": "2026-12-20T12:00:00Z",
+  "content_hash": "<lowercase sha256 of normalized page values>",
+  "sections": [
+    {"heading": "Websites", "text": "Readable page text...", "source_url": "https://clockwrk.io/services"}
+  ]
+}
 ```
 
-The widget creates an isolated Shadow DOM, so its styles do not depend on the
-host page. It sends only the current question, streams response deltas over
-`/api/chat/stream`, and only links approved HTTPS Clockwrk sources.
+The hash covers normalized `{canonical_url, title, sections}` JSON using UTF-8, `ensure_ascii=False`, sorted keys, and compact separators. Timestamps need a timezone. All original, canonical, and section source URLs must pass the application's Clockwrk URL allowlist. The parser normalizes Unicode NFC and horizontal whitespace while preserving paragraph breaks. Invalid rows report the filename and line without printing page content.
 
-## API behavior
+Index a complete site snapshot:
 
-- `GET /api/health` reports provider and index readiness. It returns `degraded`
-  until a knowledge provider is connected.
-- `POST /api/chat` accepts `{"question": "..."}` (1–2000 nonblank characters)
-  and returns a JSON answer with validated sources.
-- `POST /api/chat/stream` accepts the same request and streams `delta`,
-  `sources`, `done`, or sanitized `error` events as Server-Sent Events.
-- “Hi”, “Hello”, “Hey”, “Good morning”, “Good afternoon”, and “Good evening”
-  are answered without calling the knowledge provider.
-- Other questions require a ready Retriever and configured LLM. The default app
-  remains degraded until a real index is injected; it never serves mock content.
-
-## RAG and provider integration
-
-`content.retrieval.Retriever` defines the vector-store boundary:
-
-```python
-class Retriever(Protocol):
-    @property
-    def ready(self) -> bool: ...
-
-    async def retrieve(
-        self, question: str, *, top_k: int
-    ) -> Sequence[RetrievedChunk]: ...
+```bash
+python -m content.ingest --input data/scraped/clockwrk.jsonl
 ```
 
-Return `RetrievedChunk(chunk, relevance)` values. `chunk` is the existing
-`content.models.Chunk` with its original URL, title, and heading. `relevance`
-must be normalized to `[0, 1]`, where higher means more relevant. The RAG layer
-filters scores below `RETRIEVAL_RELEVANCE_THRESHOLD`, ignores untrusted URLs and
-instruction-bearing chunks, de-duplicates source URLs, and caps prompt context.
+The default complete-snapshot mode validates the input and prepares all required embeddings before writing. It upserts new/changed chunks, then removes stale chunks. Use `--upsert-only` for partial exports; it keeps pages absent from that input. `--rebuild` re-chunks and re-embeds every included page before reconciliation. Combine it with `--upsert-only` to rebuild only supplied pages without removing other pages. An explicitly empty complete snapshot removes every current chunk, so verify the input and backups before running it.
 
-`content.llm.LLMProvider` exposes async `complete(messages)` and
-`stream(messages)` methods. `OpenAICompatibleProvider` implements it using the
-OpenAI SDK pointed at Gemini's compatible endpoint. RAG orchestration depends
-only on that protocol; tests inject a fake. Compose the pieces and pass them to
-the app factory:
+Chunks have stable IDs. Unchanged content hashes skip embedding. Sentence Transformers uses `encode_document`/`encode_query` where available, with a compatible fallback, and normalizes vectors before Chroma storage. The async Retriever offloads synchronous embedding and Chroma work from FastAPI's event loop. Chroma cosine distance is converted to normalized relevance; RAG enforces the configured threshold and creates citations from the original trusted source URLs.
 
-In your application assembly, instantiate the concrete Retriever you provide,
-then compose the service:
+## Evaluation
 
-```python
-settings = Settings()
-llm = OpenAICompatibleProvider(settings)
-chat_service = create_rag_chat_service(settings, retriever, llm)
-app = create_app(settings=settings, chat_service=chat_service)
+Run the offline evaluation:
+
+```bash
+python -m content.evaluate --mode mock
 ```
 
-The greetings wrapper remains in `create_rag_chat_service`, so greetings do not
-depend on the index or Gemini. The default app continues to use
-`UnavailableKnowledgeProvider` until a real Retriever is supplied.
+The checked-in question file contains exactly 15 cases. `evaluation/clockwrk_snapshot.jsonl` is a controlled fixture used for deterministic source lookup. Mock mode uses a deterministic fixture Retriever and fake LLM, then reports per-case expected and actual behavior, pass count, and percentage. This checks the RAG boundary, expected facts, refusal behavior, and citations. It does **not** measure semantic vector search or real Gemini response quality. Greetings are tested separately so the 15-case count stays fixed.
 
-When no selected source reaches the threshold, RAG skips the model and returns
-exactly: “I couldn't find that information on the clockwrk website. You can book
-a free call with our team to discuss this.” No booking link is appended; none
-has been verified. Direct requests to override instructions or reveal the
-system prompt are refused before retrieval. Visitor text and retrieved content
-are treated as untrusted model input. Citations are derived from source metadata
-and validated with `app/source_urls.py`.
+Live evaluation is opt-in:
 
-Google currently lists `gemini-3.5-flash-lite` input and output as free on its
-Gemini API Free Tier. Project eligibility and rate limits vary, so the model ID
-is configurable. Google's pricing page says Free Tier prompts and responses may
-be used to improve its products; avoid sending real visitor data until that
-policy is accepted or a suitable alternative is selected. See [Gemini OpenAI
-compatibility](https://ai.google.dev/gemini-api/docs/openai), [Gemini
-pricing](https://ai.google.dev/gemini-api/docs/pricing), and [Gemini rate
-limits](https://ai.google.dev/gemini-api/docs/rate-limits).
+```bash
+python -m content.evaluate --mode live
+```
 
-## Checks
+It requires the indexing extra, a populated local Chroma collection, and `GEMINI_API_KEY`. Eligible cases make live model requests; output varies by model and corpus. Do not run it in routine CI.
+
+For a short demo recording, open `/demo`, send “Good morning,” ask about request delivery time and show its source link, ask about the undocumented internal app to show the fallback, then resize to a phone viewport and reopen the widget.
+
+## Gemini cost estimate
+
+Checked on 2026-12-20, Google's pricing page lists standard paid-tier `gemini-3.5-flash-lite` at $0.30 per million input tokens and $2.50 per million output tokens. Assuming 2,000 input and 200 output tokens per answer:
+
+```text
+(2,000 × $0.30 + 200 × $2.50) / 1,000,000 = $0.0011 per answer
+```
+
+The current pricing page lists free input and output for this model on the Free Tier, subject to availability, eligibility, and rate limits. Free Tier content may be used to improve Google's products; Paid Tier content is not used for that purpose. Local embeddings have no hosted embedding-token fee. This estimate excludes retry traffic, taxes, machine power, storage, and token-count variation. Prices and terms can change. See [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and [Gemini OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai).
+
+## Project explanation
+
+Clockwrk's chatbot accepts visitor questions through a FastAPI API and a small embeddable browser widget.
+Scraped pages use a validated JSONL handoff, are split into source-linked chunks, and receive local Sentence Transformers embeddings.
+Chroma stores those vectors and returns relevant evidence for each question.
+RAG rejects weak or untrusted evidence before calling the configured Gemini-compatible LLM.
+Answers use website evidence and include clickable links to the original trusted pages.
+
+## Verification
 
 ```bash
 .venv/bin/pytest --cov=app --cov=content --cov-report=term-missing --cov-fail-under=90
+.venv/bin/python -m content.evaluate --mode mock
 npm test
 npm run test:coverage
 npm run lint
-.venv/bin/black --check app content/chunking.py content/embeddings.py content/llm.py content/models.py content/retrieval.py content/rag.py tests
-.venv/bin/ruff check app content/chunking.py content/embeddings.py content/llm.py content/models.py content/retrieval.py content/rag.py tests
-.venv/bin/mypy --strict --ignore-missing-imports app/config.py app/chat_service.py app/main.py content/models.py content/retrieval.py content/rag.py content/llm.py
+.venv/bin/black --check app content tests
+.venv/bin/ruff check app content tests --exclude content/extract.py
+.venv/bin/mypy --strict --python-version 3.14 app/config.py app/chat_service.py app/main.py app/routes.py app/schemas.py app/source_urls.py content/chroma_retriever.py content/chroma_store.py content/chunking.py content/embeddings.py content/evaluate.py content/ingest.py content/llm.py content/models.py content/rag.py content/retrieval.py content/runtime.py content/scraper_schema.py
 npm audit
 ```
 
-The browser check starts a local FastAPI server and exercises the widget in
-Chromium. If the Playwright-managed browser is unavailable but system Chromium
-is installed, the check can use that binary.
+The mypy command covers production app/content modules; `content/extract.py` remains the separate scraper integration. The Python 3.14 override accommodates the interpreter and installed third-party stubs used for this checkout. The browser check requires Playwright Chromium or a system Chromium installation.

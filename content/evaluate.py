@@ -232,8 +232,9 @@ def main() -> None:
     results = asyncio.run(run_evaluation(args.mode))
     passed = sum(result.passed for result in results)
     percent = 100.0 * passed / len(results) if results else 0.0
+    mode_label = "mocked" if args.mode == "mock" else "live"
     print(
-        f"Mode: {args.mode}; total: {len(results)}; passed: {passed}; "
+        f"Mode: {mode_label}; total: {len(results)}; passed: {passed}; "
         f"failed: {len(results) - passed}; pass rate: {percent:.1f}%"
     )
     for result in results:

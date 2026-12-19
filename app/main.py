@@ -103,6 +103,11 @@ def create_local_app(
 
     active_llm = llm
     try:
+        if store is None:
+            from content.chroma_store import ChromaVectorStore
+
+            store = ChromaVectorStore(resolved)
+        active_embedder = embedder if embedder is not None else Embedder()
         if active_llm is None:
             from content.llm import OpenAICompatibleProvider
 
@@ -112,7 +117,7 @@ def create_local_app(
         service = build_indexed_chat_service(
             resolved,
             store=store,
-            embedder=embedder,
+            embedder=active_embedder,
             llm=active_llm,
         )
     except Exception:

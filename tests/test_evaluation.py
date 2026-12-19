@@ -124,7 +124,7 @@ def test_evaluation_cli_prints_machine_readable_results(
     monkeypatch.setattr(sys, "argv", ["evaluate", "--mode", "mock"])
     evaluate_module.main()
     output = capsys.readouterr().out
-    assert "total: 15; passed: 15; failed: 0" in output
+    assert "Mode: mocked; total: 15; passed: 15; failed: 0" in output
     assert '"case_id": "cw15"' in output
 
 
