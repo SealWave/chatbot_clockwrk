@@ -1,7 +1,7 @@
 # Clockwrk Embeddings, Ingestion, and Chroma Retrieval Design
 
-**Date:** 2026-12-19  
-**Status:** Approved in conversation; pending written-spec review.  
+**Date:** 2026-12-19
+**Status:** Approved.
 **Scope:** Connect local text processing, embeddings, persistent Chroma storage, and scraper ingestion to the existing Clockwrk RAG application.
 
 ## Goal
@@ -50,7 +50,7 @@ The ingestion input is UTF-8 JSON Lines: one complete JSON object per scraped pa
   "original_url": "https://clockwrk.io/services",
   "canonical_url": "https://clockwrk.io/services",
   "fetched_at": "2026-12-19T12:00:00Z",
-  "content_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "content_hash": "b4bf288697d6f3c7996984bc9eeba826daf9c3efc581841bbd750f426a80d772",
   "sections": [
     {
       "heading": "Websites",
@@ -61,7 +61,7 @@ The ingestion input is UTF-8 JSON Lines: one complete JSON object per scraped pa
 }
 ```
 
-Each section retains its own heading, readable text, and citation URL. The contract maps directly to the existing `PageDocument` and `PageSection` models, with `schema_version` used by the ingestion validator. Timestamps must be ISO 8601 with a timezone. `content_hash` is the lowercase 64-character SHA-256 hex digest of normalized page content. The importer rejects unsupported schema versions, empty required text, invalid timestamps, malformed hashes, untrusted source URLs, and invalid records with file and line information. A malformed page is not silently indexed.
+Each section retains its own heading, readable text, and citation URL. The contract maps directly to the existing `PageDocument` and `PageSection` models, with `schema_version` used by the ingestion validator. Timestamps must be ISO 8601 with a timezone. `content_hash` is the lowercase SHA-256 hex digest of UTF-8 `json.dumps` for the normalized object `{canonical_url, title, sections}`, using `ensure_ascii=False`, `sort_keys=True`, and `separators=(",", ":")`; each section hash entry has `heading`, `text`, and `source_url`. The importer recomputes and verifies the digest after normalization. It rejects unsupported schema versions, empty required text, invalid timestamps, malformed or mismatched hashes, untrusted source URLs, and invalid records with file and line information. A malformed page is not silently indexed.
 
 Normalization applies Unicode NFC, trims leading/trailing whitespace, and collapses runs of horizontal whitespace while retaining blank lines as paragraph boundaries. The importer consumes text, not HTML; HTML extraction remains the Scrapy pipeline's responsibility.
 
@@ -94,7 +94,7 @@ Add settings and a committed `.env.example` for:
 - Embedding and index batch sizes.
 - The existing embedding model, retrieval threshold/top-k/context, and Gemini provider settings.
 
-The local `.env` remains ignored and is never overwritten. The example file contains placeholders only.
+The local `.env` remains ignored and is never overwritten. The example file contains placeholders only. A blank `GEMINI_API_KEY` is treated as unset so copying the template cannot accidentally activate a client with a fake key.
 
 Provide CLI commands with the following behavior:
 
@@ -103,7 +103,7 @@ python -m content.ingest --input data/scraped/clockwrk.jsonl
 python -m content.ingest --input data/scraped/clockwrk.jsonl --rebuild
 ```
 
-The input file is always a complete site snapshot: ingestion upserts its records and reconciles stale records. Partial snapshots require a separate upsert-only mode that never removes missing pages. `--rebuild` explicitly forces all included documents to be rechunked and re-embedded before full reconciliation. The CLI prints page/chunk counts, updated and removed counts, and validation failures without printing secrets or full page text.
+The input file defaults to a complete site snapshot: ingestion upserts its records and reconciles stale records. `--upsert-only` supports partial snapshots and never removes missing pages. `--rebuild` explicitly forces all included documents to be rechunked and re-embedded before full reconciliation. The CLI prints page/chunk counts, updated and removed counts, and validation failures without printing secrets or full page text.
 
 ## Evaluation dataset and runner
 
@@ -126,13 +126,13 @@ The README and evaluation output show an estimate using the current model's stan
 (2,000 * $0.30 + 200 * $2.50) / 1,000,000 = $0.0011 per answer
 ```
 
-This is an illustrative estimate, not a measured invoice. It excludes local embedding compute, disk, electricity, taxes, retries, and any usage not captured by the assumed token counts. If the selected Gemini Developer API project is eligible for its Free Tier, standard text input and output are currently listed as free; eligibility and terms can change. The README links to Google's pricing source and identifies the date/model/rates used. The current pricing page also states that Free Tier prompts/responses may be used to improve Google products; this caveat is documented alongside the estimate.
+This is an illustrative estimate, not a measured invoice. It excludes local embedding compute, disk, electricity, taxes, retries, and any usage not captured by the assumed token counts. Output rates include any billable reasoning tokens. If the selected Gemini Developer API project is eligible for its Free Tier, standard text input and output are currently listed as free; eligibility and terms can change. The README links to Google's pricing source and identifies the date/model/rates used. The current pricing page also states that Free Tier prompts/responses may be used to improve Google products; this caveat is documented alongside the estimate.
 
 ## Security and failure handling
 
 - Scraped documents are validated as untrusted input and URLs must pass the existing trusted-source policy before they are indexed.
 - Visitor and retrieved text remain untrusted under the existing RAG prompt policy; this design does not alter prompt or citation rules.
-- Configuration secrets are `SecretStr` values and `.env` remains Git-ignored. `.env.example` includes no real credentials.
+- Configuration secrets are `SecretStr` values and `.env` remains Git-ignored. `.env.example` includes no real credentials, and blank key values remain unconfigured.
 - Index failures are visible to the operator with record context. They do not silently mark an incomplete index as ready.
 - Retriever errors continue to map through the existing safe chat-service errors; raw Chroma or embedding errors are not returned to visitors.
 - Existing source URL allowlisting and greeting bypass remain unchanged.
