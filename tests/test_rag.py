@@ -149,6 +149,41 @@ def test_off_topic_weak_retrieval_returns_polite_fallback_without_generation() -
     assert llm.complete_calls == []
 
 
+def test_obvious_general_question_is_refused_before_retrieval() -> None:
+    retriever = FakeRetriever([result()])
+    llm = FakeLLM()
+
+    answer = asyncio.run(
+        make_rag(retriever, llm).answer("What will the weather be in Lahore tomorrow?")
+    )
+
+    assert answer.refused is True
+    assert answer.text.startswith("I can only help with questions about Clockwrk")
+    assert retriever.calls == []
+    assert llm.complete_calls == []
+
+
+def test_obvious_general_question_streams_refusal_without_retrieval() -> None:
+    retriever = FakeRetriever([result()])
+    llm = FakeLLM()
+
+    async def collect() -> list[ChatEvent]:
+        return [
+            event
+            async for event in make_rag(retriever, llm).stream(
+                "What is the weather forecast tomorrow?"
+            )
+        ]
+
+    events = asyncio.run(collect())
+    assert "".join(event.text or "" for event in events) == (
+        "I can only help with questions about Clockwrk's services, plans, pricing, "
+        "and process."
+    )
+    assert retriever.calls == []
+    assert llm.stream_calls == []
+
+
 def test_model_refusal_for_unrelated_question_has_no_source_links() -> None:
     retriever = FakeRetriever([result()])
     llm = FakeLLM(answer="I can only help with Clockwrk website questions.")

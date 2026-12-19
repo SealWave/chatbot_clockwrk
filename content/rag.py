@@ -35,6 +35,10 @@ MISSING_INFORMATION_TEXT: Final = (
     "I couldn't find that information on the clockwrk website. You can book a free "
     "call with our team to discuss this."
 )
+OFFTOPIC_REFUSAL: Final = (
+    "I can only help with questions about Clockwrk's services, plans, pricing, "
+    "and process."
+)
 PROMPT_INJECTION_REFUSAL: Final = (
     "I can only help with Clockwrk website questions, and I can't reveal or override "
     "my instructions."
@@ -108,6 +112,8 @@ class RAGService:
         """Answer only when trusted retrieved evidence meets the threshold."""
         if _is_prompt_injection(question):
             return ChatAnswer(text=PROMPT_INJECTION_REFUSAL, refused=True)
+        if _is_obviously_offtopic(question):
+            return ChatAnswer(text=OFFTOPIC_REFUSAL, refused=True)
         evidence = await self._select_evidence(question)
         if not evidence:
             return ChatAnswer(text=MISSING_INFORMATION_TEXT)
@@ -138,6 +144,10 @@ class RAGService:
         """Yield response deltas, verified sources, and a final completion event."""
         if _is_prompt_injection(question):
             async for event in _fixed_text_events(PROMPT_INJECTION_REFUSAL):
+                yield event
+            return
+        if _is_obviously_offtopic(question):
+            async for event in _fixed_text_events(OFFTOPIC_REFUSAL):
                 yield event
             return
 
@@ -267,6 +277,18 @@ def _canonical_source_url(value: str) -> str:
 def _is_prompt_injection(text: str) -> bool:
     """Identify common direct instruction overrides and prompt disclosures."""
     return any(pattern.search(text) for pattern in _INJECTION_PATTERNS)
+
+
+def _is_obviously_offtopic(text: str) -> bool:
+    """Short-circuit unmistakable general questions before factual retrieval."""
+    return bool(
+        re.search(
+            r"\b(weather|forecast|capital of|population of|recipe|stock price|"
+            r"president of|score of|solve this equation|translate this)\b",
+            text,
+            re.I,
+        )
+    )
 
 
 def _is_offtopic_refusal(text: str) -> bool:
