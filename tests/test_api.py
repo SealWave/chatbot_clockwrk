@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import cast
 
@@ -16,7 +16,10 @@ from app.chat_service import (
 )
 from app.chat_service import ChatEvent as ServiceEvent
 from app.config import Settings
-from app.main import create_app
+from app.main import create_app, create_rag_chat_service
+from content.llm import Message
+from content.models import Chunk
+from content.retrieval import RetrievedChunk
 
 SOURCE = ChatSource(
     url="https://clockwrk.io/services#pricing",
@@ -524,3 +527,69 @@ def test_unavailable_widget_asset_returns_safe_404(tmp_path: Path) -> None:
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Static asset is not available."}
+
+
+class APIRetriever:
+    ready = True
+
+    async def retrieve(self, question: str, *, top_k: int) -> list[RetrievedChunk]:
+        del question, top_k
+        return [
+            RetrievedChunk(
+                Chunk(
+                    chunk_id="api-pricing",
+                    text="The example package is $50 monthly.",
+                    source_url="https://clockwrk.io/services#pricing",
+                    page_title="Services",
+                    section_heading="Pricing",
+                    chunk_index=0,
+                ),
+                relevance=0.91,
+            )
+        ]
+
+
+class APILLM:
+    async def complete(self, messages: Sequence[Message]) -> str:
+        return "The website lists the example package at $50 monthly."
+
+    def stream(self, messages: Sequence[Message]) -> AsyncIterator[str]:
+        async def events() -> AsyncIterator[str]:
+            yield "The website lists $50 monthly."
+
+        return events()
+
+
+def make_rag_client() -> TestClient:
+    settings = Settings(_env_file=None, retrieval_top_k=3)
+    service = create_rag_chat_service(settings, APIRetriever(), APILLM())
+    return TestClient(create_app(settings=settings, chat_service=service))
+
+
+def test_api_accepts_composed_rag_service_and_returns_evidence_source() -> None:
+    response = make_rag_client().post(
+        "/api/chat", json={"question": "What is the monthly price?"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["answer"] == (
+        "The website lists the example package at $50 monthly."
+    )
+    assert response.json()["sources"] == [
+        {
+            "url": "https://clockwrk.io/services#pricing",
+            "page_title": "Services",
+            "section_heading": "Pricing",
+        }
+    ]
+
+
+def test_api_rag_stream_emits_sources_before_done() -> None:
+    response = make_rag_client().post(
+        "/api/chat/stream", json={"question": "What is the monthly price?"}
+    )
+
+    assert response.status_code == 200
+    assert response.text.index("event: delta") < response.text.index("event: sources")
+    assert response.text.index("event: sources") < response.text.index("event: done")
+    assert "https://clockwrk.io/services#pricing" in response.text

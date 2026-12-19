@@ -2,17 +2,34 @@
 
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
 class Settings(BaseSettings):
     """Validated environment settings used by the HTTP and chat layers."""
 
-    model_config = SettingsConfigDict(env_prefix="", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="", extra="ignore", populate_by_name=True
+    )
 
     cors_origins: list[str] = Field(default_factory=list)
     retrieval_top_k: int = Field(default=5, ge=1, le=20)
+    retrieval_relevance_threshold: float = Field(default=0.55, ge=0.0, le=1.0)
+    retrieval_max_context_chars: int = Field(default=12000, ge=100, le=100000)
+    embedding_model: str = Field(default=DEFAULT_EMBEDDING_MODEL, min_length=1)
+    llm_base_url: str = Field(default=DEFAULT_GEMINI_BASE_URL, min_length=1)
+    llm_model: str = Field(default=DEFAULT_GEMINI_MODEL, min_length=1)
+    llm_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("GEMINI_API_KEY", "LLM_API_KEY"),
+        repr=False,
+    )
+    llm_timeout_seconds: float = Field(default=30.0, gt=0.0, le=300.0)
 
     @field_validator("cors_origins")
     @classmethod

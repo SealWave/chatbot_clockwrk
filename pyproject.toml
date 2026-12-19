@@ -9,6 +9,7 @@ description = "FastAPI application layer and embeddable chat widget for Clockwrk
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115,<1",
+    "openai>=1,<2",
     "pydantic-settings>=2.6,<3",
     "uvicorn>=0.30,<1",
 ]
@@ -23,9 +24,10 @@ dev = [
     "pytest-cov>=5,<7",
     "ruff>=0.8,<1",
 ]
+indexing = ["sentence-transformers>=3,<6"]
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "content*"]
 
 [tool.setuptools.package-data]
 app = ["static/*.html", "static/*.js"]
@@ -36,7 +38,8 @@ addopts = "-ra"
 
 [tool.coverage.run]
 branch = true
-source = ["app"]
+source = ["app", "content"]
+omit = ["content/extract.py"]
 
 [tool.coverage.report]
 show_missing = true
