@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -9,6 +11,33 @@ def test_settings_default_to_closed_extra_origin_list() -> None:
 
     assert settings.cors_origins == []
     assert settings.retrieval_top_k == 5
+
+
+def test_chunk_and_index_settings_defaults() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.chroma_persist_directory == Path("./data/chroma")
+    assert settings.chroma_collection_name == "clockwrk_pages"
+    assert settings.chunk_target_tokens == 180
+    assert settings.chunk_overlap_tokens == 30
+    assert settings.embedding_batch_size == 32
+    assert settings.index_write_batch_size == 64
+
+
+def test_overlap_must_be_smaller_than_target() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, chunk_target_tokens=30, chunk_overlap_tokens=30)
+
+
+def test_blank_api_key_is_unconfigured() -> None:
+    assert Settings(_env_file=None, llm_api_key="").llm_api_key is None
+    assert Settings(_env_file=None, llm_api_key="  ").llm_api_key is None
+
+
+def test_index_batch_sizes_must_be_positive() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, embedding_batch_size=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, index_write_batch_size=0)
 
 
 def test_settings_accepts_explicit_https_origin() -> None:

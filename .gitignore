@@ -13,3 +13,5 @@ build/
 playwright-report/
 test-results/
 .env
+/data/chroma/
+/data/scraped/

@@ -1,8 +1,9 @@
 """Environment-backed configuration for the Clockwrk chatbot application."""
 
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
@@ -30,6 +31,29 @@ class Settings(BaseSettings):
         repr=False,
     )
     llm_timeout_seconds: float = Field(default=30.0, gt=0.0, le=300.0)
+    chroma_persist_directory: Path = Field(default=Path("./data/chroma"))
+    chroma_collection_name: str = Field(default="clockwrk_pages", min_length=1)
+    chunk_target_tokens: int = Field(default=180, gt=0)
+    chunk_overlap_tokens: int = Field(default=30, ge=0)
+    embedding_batch_size: int = Field(default=32, gt=0)
+    index_write_batch_size: int = Field(default=64, gt=0)
+
+    @model_validator(mode="after")
+    def validate_chunk_overlap(self) -> "Settings":
+        if self.chunk_overlap_tokens >= self.chunk_target_tokens:
+            raise ValueError("chunk overlap must be smaller than target tokens")
+        return self
+
+    @field_validator("llm_api_key", mode="before")
+    @classmethod
+    def empty_api_key_is_unset(
+        cls, value: str | SecretStr | None
+    ) -> str | SecretStr | None:
+        if isinstance(value, str) and not value.strip():
+            return None
+        if isinstance(value, SecretStr) and not value.get_secret_value().strip():
+            return None
+        return value
 
     @field_validator("cors_origins")
     @classmethod

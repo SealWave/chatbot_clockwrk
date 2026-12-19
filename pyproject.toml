@@ -24,7 +24,7 @@ dev = [
     "pytest-cov>=5,<7",
     "ruff>=0.8,<1",
 ]
-indexing = ["sentence-transformers>=3,<6"]
+indexing = ["chromadb>=1,<2", "sentence-transformers>=3,<6"]
 
 [tool.setuptools.packages.find]
 include = ["app*", "content*"]
