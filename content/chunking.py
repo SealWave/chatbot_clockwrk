@@ -26,7 +26,7 @@ class Tokenizer(Protocol):
 def _load_tokenizer(model_name: str) -> Tokenizer:
     """Load and cache the selected local embedding model's tokenizer."""
     try:
-        from transformers import AutoTokenizer
+        from transformers import AutoTokenizer  # type: ignore[import-not-found]
     except ImportError as exc:
         raise RuntimeError(
             "Install sentence-transformers to chunk content with the "
@@ -38,8 +38,8 @@ def _load_tokenizer(model_name: str) -> Tokenizer:
 
 def chunk_document(
     document: PageDocument,
-    target_tokens: int = 180,
-    overlap_tokens: int = 30,
+    target_tokens: int | None = None,
+    overlap_tokens: int | None = None,
     *,
     tokenizer: Tokenizer | None = None,
     model_name: str | None = None,
@@ -49,6 +49,13 @@ def chunk_document(
     Short question and answer sections remain together. Longer sections carry the
     same heading into each chunk and include a trailing token overlap.
     """
+    settings = Settings()
+    target_tokens = (
+        target_tokens if target_tokens is not None else settings.chunk_target_tokens
+    )
+    overlap_tokens = (
+        overlap_tokens if overlap_tokens is not None else settings.chunk_overlap_tokens
+    )
     if target_tokens <= 0:
         raise ValueError("target_tokens must be greater than zero.")
     if overlap_tokens < 0 or overlap_tokens >= target_tokens:
@@ -57,7 +64,7 @@ def chunk_document(
     if not document.sections:
         return []
     active_tokenizer = tokenizer or _load_tokenizer(
-        model_name or Settings().embedding_model
+        model_name or settings.embedding_model
     )
     chunks: list[Chunk] = []
 

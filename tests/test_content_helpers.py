@@ -52,6 +52,18 @@ def test_chunking_uses_shared_page_models_and_preserves_citations() -> None:
     assert len({chunk.chunk_id for chunk in chunks}) == len(chunks)
 
 
+def test_chunking_uses_environment_budget_when_omitted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CHUNK_TARGET_TOKENS", "5")
+    monkeypatch.setenv("CHUNK_OVERLAP_TOKENS", "1")
+    configured = chunk_document(document(), tokenizer=WhitespaceTokenizer())
+    explicit = chunk_document(
+        document(), target_tokens=5, overlap_tokens=1, tokenizer=WhitespaceTokenizer()
+    )
+    assert configured == explicit
+
+
 @pytest.mark.parametrize(("target_tokens", "overlap_tokens"), [(0, 0), (4, -1), (4, 4)])
 def test_chunking_rejects_invalid_token_budgets(
     target_tokens: int, overlap_tokens: int
@@ -78,6 +90,82 @@ class FakeEmbeddingModel:
     ) -> Iterable[Iterable[float]]:
         del sentences, normalize_embeddings, convert_to_numpy
         return self.vectors
+
+    def encode_document(
+        self,
+        sentences: Sequence[str],
+        *,
+        batch_size: int,
+        normalize_embeddings: bool,
+        convert_to_numpy: bool,
+    ) -> Iterable[Iterable[float]]:
+        del batch_size, normalize_embeddings, convert_to_numpy
+        return self.encode(sentences, normalize_embeddings=True, convert_to_numpy=False)
+
+    def encode_query(
+        self,
+        sentences: Sequence[str],
+        *,
+        batch_size: int,
+        normalize_embeddings: bool,
+        convert_to_numpy: bool,
+    ) -> Iterable[Iterable[float]]:
+        del batch_size, normalize_embeddings, convert_to_numpy
+        return self.encode(sentences, normalize_embeddings=True, convert_to_numpy=False)
+
+
+class RetrievalEmbeddingModel(FakeEmbeddingModel):
+    def __init__(self) -> None:
+        super().__init__([[3.0, 4.0]])
+        self.calls: list[tuple[str, int]] = []
+
+    def encode_document(
+        self,
+        sentences: Sequence[str],
+        *,
+        batch_size: int,
+        normalize_embeddings: bool,
+        convert_to_numpy: bool,
+    ) -> Iterable[Iterable[float]]:
+        del normalize_embeddings, convert_to_numpy
+        self.calls.append(("document", batch_size))
+        return [[3.0, 4.0] for _ in sentences]
+
+    def encode_query(
+        self,
+        sentences: Sequence[str],
+        *,
+        batch_size: int,
+        normalize_embeddings: bool,
+        convert_to_numpy: bool,
+    ) -> Iterable[Iterable[float]]:
+        del normalize_embeddings, convert_to_numpy
+        self.calls.append(("query", batch_size))
+        return [[0.0, 2.0] for _ in sentences]
+
+
+def test_embedder_uses_retrieval_specific_methods_and_reuses_model() -> None:
+    model = RetrievalEmbeddingModel()
+    constructions: list[str] = []
+
+    def make_model(name: str) -> RetrievalEmbeddingModel:
+        constructions.append(name)
+        return model
+
+    embedder = Embedder(model_factory=make_model, batch_size=7)
+
+    assert embedder.embed_documents(["Clockwrk"])[0] == pytest.approx([0.6, 0.8])
+    assert embedder.embed_query("Who are Clockwrk?") == pytest.approx([0.0, 1.0])
+    assert model.calls == [("document", 7), ("query", 7)]
+    assert len(constructions) == 1
+
+
+def test_embedder_empty_input_does_not_load_model() -> None:
+    def fail_factory(_: str) -> FakeEmbeddingModel:
+        pytest.fail("model loaded")
+
+    embedder = Embedder(model_factory=fail_factory)
+    assert embedder.embed_documents([]) == []
 
 
 def test_embedder_normalizes_vectors_and_uses_configured_model(
