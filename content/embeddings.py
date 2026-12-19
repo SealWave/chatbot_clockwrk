@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol, cast
 
-from app.config import DEFAULT_EMBEDDING_MODEL
+from app.config import Settings
 
 
 class EmbeddingModel(Protocol):
@@ -30,7 +30,7 @@ ModelFactory = Callable[[str], EmbeddingModel]
 class Embedder:
     """Load one Sentence Transformers model on demand and normalize its output."""
 
-    model_name: str = DEFAULT_EMBEDDING_MODEL
+    model_name: str | None = None
     model_factory: ModelFactory | None = field(default=None, repr=False)
     _model: EmbeddingModel | None = field(default=None, init=False, repr=False)
 
@@ -68,8 +68,9 @@ class Embedder:
     def _get_model(self) -> EmbeddingModel:
         if self._model is not None:
             return self._model
+        model_name = self.model_name or Settings().embedding_model
         if self.model_factory is not None:
-            self._model = self.model_factory(self.model_name)
+            self._model = self.model_factory(model_name)
             return self._model
         try:
             from sentence_transformers import SentenceTransformer
@@ -79,6 +80,6 @@ class Embedder:
             ) from exc
         self._model = cast(
             EmbeddingModel,
-            SentenceTransformer(self.model_name, device="cpu"),
+            SentenceTransformer(model_name, device="cpu"),
         )
         return self._model

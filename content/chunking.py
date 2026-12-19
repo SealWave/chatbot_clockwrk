@@ -8,8 +8,8 @@ from collections.abc import Sequence
 from functools import lru_cache
 from typing import Protocol, cast
 
-from app.config import DEFAULT_EMBEDDING_MODEL
-from app.content.models import Chunk, PageDocument
+from app.config import Settings
+from content.models import Chunk, PageDocument
 
 
 class Tokenizer(Protocol):
@@ -42,7 +42,7 @@ def chunk_document(
     overlap_tokens: int = 30,
     *,
     tokenizer: Tokenizer | None = None,
-    model_name: str = DEFAULT_EMBEDDING_MODEL,
+    model_name: str | None = None,
 ) -> list[Chunk]:
     """Split page sections at sentence boundaries while retaining provenance.
 
@@ -56,7 +56,9 @@ def chunk_document(
 
     if not document.sections:
         return []
-    active_tokenizer = tokenizer or _load_tokenizer(model_name)
+    active_tokenizer = tokenizer or _load_tokenizer(
+        model_name or Settings().embedding_model
+    )
     chunks: list[Chunk] = []
 
     for section in document.sections:

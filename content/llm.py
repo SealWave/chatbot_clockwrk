@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Literal, Protocol, TypedDict, cast
 
 import httpx
-from openai import APIError, APITimeoutError, AsyncOpenAI
+from openai import APITimeoutError, AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 from app.config import Settings
@@ -56,11 +56,12 @@ class OpenAICompatibleProvider:
             raise LLMConfigurationError("LLM_API_KEY is required.")
         if model is None:
             raise LLMConfigurationError("LLM_MODEL is required.")
+        secret = api_key.get_secret_value()
 
         self.model = model
         self._owns_client = http_client is None
         self._client = AsyncOpenAI(
-            api_key=api_key,
+            api_key=secret,
             base_url=base_url,
             timeout=settings.llm_timeout_seconds,
             max_retries=0,
@@ -75,11 +76,11 @@ class OpenAICompatibleProvider:
                 messages=_openai_messages(messages),
                 stream=False,
             )
-        except APITimeoutError as exc:
+        except (APITimeoutError, httpx.TimeoutException, TimeoutError) as exc:
             raise LLMProviderTimeoutError(
                 "The configured model provider timed out."
             ) from exc
-        except (APIError, httpx.TimeoutException, TimeoutError) as exc:
+        except Exception as exc:
             raise LLMProviderError(
                 "The configured model provider returned an error."
             ) from exc
@@ -102,11 +103,11 @@ class OpenAICompatibleProvider:
                     delta = event.choices[0].delta.content
                     if isinstance(delta, str) and delta:
                         yield delta
-        except APITimeoutError as exc:
+        except (APITimeoutError, httpx.TimeoutException, TimeoutError) as exc:
             raise LLMProviderTimeoutError(
                 "The configured model provider timed out."
             ) from exc
-        except (APIError, httpx.TimeoutException, TimeoutError) as exc:
+        except Exception as exc:
             raise LLMProviderError(
                 "The configured model provider returned an error."
             ) from exc
