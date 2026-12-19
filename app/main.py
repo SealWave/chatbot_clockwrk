@@ -12,8 +12,29 @@ from app.chat_service import (
 )
 from app.config import Settings
 from app.routes import router
+from content.llm import LLMProvider
+from content.rag import RAGService
+from content.retrieval import Retriever
 
 LOCAL_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+
+
+def create_rag_chat_service(
+    settings: Settings,
+    retriever: Retriever,
+    llm: LLMProvider,
+) -> ChatService:
+    """Compose the greeting layer and an injected evidence-grounded RAG service.
+
+    Args:
+        settings: Validated RAG and provider configuration.
+        retriever: A vector or test retriever implementing the retrieval protocol.
+        llm: A configured async LLM provider implementation.
+
+    Returns:
+        A chat service accepted by :func:`create_app`.
+    """
+    return GreetingFirstChatService(RAGService(retriever, llm, settings))
 
 
 def create_app(
