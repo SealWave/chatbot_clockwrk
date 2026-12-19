@@ -1,7 +1,7 @@
 # Clockwrk RAG Engine Design
 
 Date: 2026-12-19  
-Status: Architecture approved by the user; written spec awaits user review.
+Status: Approved by the user on 2026-12-19 when they requested implementation.
 
 ## Goal
 
