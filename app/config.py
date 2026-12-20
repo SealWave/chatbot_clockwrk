@@ -15,7 +15,10 @@ class Settings(BaseSettings):
     """Validated environment settings used by the HTTP and chat layers."""
 
     model_config = SettingsConfigDict(
-        env_prefix="", extra="ignore", populate_by_name=True
+        env_prefix="",
+        env_file=Path(__file__).resolve().parents[1] / ".env",
+        extra="ignore",
+        populate_by_name=True,
     )
 
     cors_origins: list[str] = Field(default_factory=list)

@@ -124,7 +124,7 @@ class Embedder:
             self._model = self.model_factory(model_name)
             return self._model
         try:
-            from sentence_transformers import SentenceTransformer  # type: ignore[import-not-found]
+            from sentence_transformers import SentenceTransformer
 
             self._model = cast(
                 EmbeddingModel,

@@ -26,7 +26,7 @@ class Tokenizer(Protocol):
 def _load_tokenizer(model_name: str) -> Tokenizer:
     """Load and cache the selected local embedding model's tokenizer."""
     try:
-        from transformers import AutoTokenizer  # type: ignore[import-not-found]
+        from transformers import AutoTokenizer
     except ImportError as exc:
         raise RuntimeError(
             "Install sentence-transformers to chunk content with the "

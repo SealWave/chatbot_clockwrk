@@ -86,6 +86,20 @@ def test_settings_loads_environment_values(monkeypatch: pytest.MonkeyPatch) -> N
     assert settings.retrieval_top_k == 8
 
 
+def test_settings_loads_dotenv_file(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "GEMINI_API_KEY=dotenv-test-key\nLLM_MODEL=dotenv-test-model\n",
+        encoding="utf-8",
+    )
+
+    settings = Settings(_env_file=env_file)
+
+    assert settings.llm_api_key is not None
+    assert settings.llm_api_key.get_secret_value() == "dotenv-test-key"
+    assert settings.llm_model == "dotenv-test-model"
+
+
 def test_settings_defaults_to_gemini_free_model_and_embedding() -> None:
     settings = Settings(_env_file=None)
 

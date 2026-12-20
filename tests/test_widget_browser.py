@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import socket
 import subprocess
 import sys
@@ -22,6 +23,8 @@ def local_server() -> Iterator[str]:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
 
+    server_env = os.environ.copy()
+    server_env["GEMINI_API_KEY"] = ""
     process = subprocess.Popen(
         [
             sys.executable,
@@ -37,6 +40,7 @@ def local_server() -> Iterator[str]:
         ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        env=server_env,
     )
     base_url = f"http://127.0.0.1:{port}"
     try:

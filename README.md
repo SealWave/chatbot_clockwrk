@@ -21,7 +21,7 @@ python -m playwright install chromium
 npm ci
 ```
 
-For API/widget only, install `.[dev]`; Chroma and Sentence Transformers are optional. Copy `.env.example` to `.env` and add `GEMINI_API_KEY` for live generation. A blank key is treated as unconfigured. `.env`, `/data/chroma/`, and `/data/scraped/` are Git-ignored.
+For API/widget only, install `.[dev]`; Chroma and Sentence Transformers are optional. Copy `.env.example` to `.env` in the repository root and add `GEMINI_API_KEY` for live generation. The settings loader reads that file automatically; real environment variables take precedence. A blank key is treated as unconfigured. `.env`, `/data/chroma/`, and `/data/scraped/` are Git-ignored.
 
 If startup stays degraded, install the indexing extra, confirm `CHROMA_PERSIST_DIRECTORY` is writable, and verify the API key is nonblank. If the local embedding model cannot load, confirm network access for the first model download or pre-cache the configured Sentence Transformers model. API-only startup does not load model weights.
 

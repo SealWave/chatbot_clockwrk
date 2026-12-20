@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
+from types import ModuleType
 
 import pytest
 
@@ -184,7 +186,14 @@ def test_embedder_falls_back_to_legacy_encode_signature() -> None:
     assert embedder.embed_query("question") == pytest.approx([0.6, 0.8])
 
 
-def test_embedder_reports_model_load_failure() -> None:
+def test_embedder_reports_model_load_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail_constructor(*_: object, **__: object) -> FakeEmbeddingModel:
+        raise OSError("model files are unavailable")
+
+    fake_module = ModuleType("sentence_transformers")
+    fake_module.SentenceTransformer = fail_constructor  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "sentence_transformers", fake_module)
+
     with pytest.raises(RuntimeError, match="Could not load embedding model"):
         Embedder().embed_query("question")
 
