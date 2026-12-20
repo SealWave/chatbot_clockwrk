@@ -5,11 +5,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 ChatEventType = Literal["delta", "sources", "done", "error"]
-GREETING_TEXT = (
-    "Hi there! I'm the Clockwrk assistant. What would you like to know? Try asking: "
-    "What services do you offer? What are your plans and pricing? How does Clockwrk "
-    "work? How quickly do requests take? Can I pause or cancel?"
-)
+GREETING_TEXT = "Hi, I’m the Clockwrk assistant. What would you like to know?"
 GREETING_PHRASES = frozenset(
     {"hi", "hello", "hey", "good morning", "good afternoon", "good evening"}
 )

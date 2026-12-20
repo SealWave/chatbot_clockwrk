@@ -19,7 +19,7 @@
     "I couldn't find that information on the clockwrk website. You can book a free call with our team to discuss this.";
   const CONTACT_URL = "https://clockwrk.io/book-a-call";
   const WELCOME_TEXT =
-    "Hi, I’m the Clockwrk assistant. What would you like to know? Try asking: What services do you offer? What are your plans and pricing? How does Clockwrk work? How quickly do requests take? Can I pause or cancel?";
+    "Hi, I’m the Clockwrk assistant. What would you like to know?";
 
   function resolveApiBase() {
     const scriptUrl = new URL(script.src, document.baseURI);
@@ -202,7 +202,7 @@
       background: #171914;
       color: #fff;
     }
-    .message-text { margin: 0; font-size: 13px; line-height: 1.55; }
+    .message-text { margin: 0; font-size: 16px; line-height: 1.55; }
     .typing {
       display: flex;
       width: 38px;
