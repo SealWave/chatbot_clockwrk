@@ -25,9 +25,10 @@ dev = [
     "ruff>=0.8,<1",
 ]
 indexing = ["chromadb>=1,<2", "sentence-transformers>=3,<6"]
+scraper = ["scrapy>=2.11,<3"]
 
 [tool.setuptools.packages.find]
-include = ["app*", "content*"]
+include = ["app*", "content*", "scraper*"]
 
 [tool.setuptools.package-data]
 app = ["static/*.html", "static/*.js"]

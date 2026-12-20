@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from parsel import Selector
 from scrapy.http import Response
 
-from app.content.models import PageDocument, PageSection
+from content.models import PageDocument, PageSection
 
 CONTENT_BLOCKS = "h1,h2,h3,h4,h5,h6,p,li,dt,dd,summary"
 IGNORED_ELEMENTS = (

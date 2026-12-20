@@ -8,8 +8,9 @@ from urllib.parse import urlsplit
 from scrapy import Request, Spider
 from scrapy.http import Response
 
-from app.content.extract import extract_document
-from app.content.models import PageDocument
+from content.extract import extract_document
+from content.models import PageDocument
+from content.scraper_schema import ScrapedSection, canonical_page_hash
 
 HOME_URL = "https://clockwrk.io/"
 SERVICES_URL = "https://clockwrk.io/services"
@@ -76,18 +77,32 @@ def _find_services_navigation_link(response: Response) -> str | None:
 
 
 def _document_item(document: PageDocument) -> dict[str, object]:
+    sections = [
+        ScrapedSection(
+            heading=section.heading,
+            text=section.text,
+            source_url=section.source_url,
+        )
+        for section in document.sections
+        if section.text.strip()
+    ]
+    if not sections:
+        raise ValueError("Scraped page contained no indexable text sections.")
     return {
+        "schema_version": 1,
         "title": document.title,
         "original_url": document.original_url,
         "canonical_url": document.canonical_url,
         "fetched_at": document.fetched_at.isoformat(),
-        "content_hash": document.content_hash,
+        "content_hash": canonical_page_hash(
+            document.title, document.canonical_url, sections
+        ),
         "sections": [
             {
                 "heading": section.heading,
                 "text": section.text,
                 "source_url": section.source_url,
             }
-            for section in document.sections
+            for section in sections
         ],
     }

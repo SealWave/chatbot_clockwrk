@@ -14,7 +14,9 @@ Install the application, development tools, and optional local indexing dependen
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e '.[dev,indexing]'
+python -m pip install -e '.[dev,scraper]'
+# CPU-only machines: install a CPU-only PyTorch wheel compatible with your Python here.
+python -m pip install -e '.[indexing]'
 python -m playwright install chromium
 npm ci
 ```
@@ -73,7 +75,20 @@ No booking URL is included because one has not been verified.
 
 ## Scraper JSONL handoff and ingestion
 
-The Scrapy implementation remains separate. Export UTF-8 JSON Lines, one full page object per line, with schema version `1`:
+The Scrapy spider is an optional project package and exports schema-v1 records that the indexer validates. Install its dependency and crawl the two allowlisted pages with the conservative settings in `scraper/settings.py`:
+
+```bash
+SCRAPY_SETTINGS_MODULE=scraper.settings python -m scrapy crawl clockwrk \
+  -O data/scraped/clockwrk.jsonl
+```
+
+This follows `robots.txt`, uses a one-second delay and one concurrent request, and writes a UTF-8 JSON Lines snapshot. Index that full snapshot locally:
+
+```bash
+python -m content.ingest --input data/scraped/clockwrk.jsonl
+```
+
+The scraper is a separate package from the API; install `.[scraper]` when running it. Export records use this shape:
 
 ```json
 {
