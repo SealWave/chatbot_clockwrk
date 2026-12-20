@@ -23,7 +23,7 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = Field(default_factory=list)
     retrieval_top_k: int = Field(default=5, ge=1, le=20)
-    retrieval_relevance_threshold: float = Field(default=0.55, ge=0.0, le=1.0)
+    retrieval_relevance_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
     retrieval_max_context_chars: int = Field(default=12000, ge=100, le=100000)
     embedding_model: str = Field(default=DEFAULT_EMBEDDING_MODEL, min_length=1)
     llm_base_url: str = Field(default=DEFAULT_GEMINI_BASE_URL, min_length=1)

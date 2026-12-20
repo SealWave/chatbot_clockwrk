@@ -35,7 +35,7 @@ If startup stays degraded, install the indexing extra, confirm `CHROMA_PERSIST_D
 | `LLM_MODEL` | `gemini-3.5-flash-lite` | Model identifier. |
 | `LLM_TIMEOUT_SECONDS` | `30` | Model timeout, maximum 300 seconds. |
 | `RETRIEVAL_TOP_K` | `5` | Result limit from 1 to 20. |
-| `RETRIEVAL_RELEVANCE_THRESHOLD` | `0.55` | Minimum normalized evidence score. |
+| `RETRIEVAL_RELEVANCE_THRESHOLD` | `0.35` | Minimum normalized evidence score; set to retain relevant FAQ matches from the current local Clockwrk index. |
 | `RETRIEVAL_MAX_CONTEXT_CHARS` | `12000` | Maximum serialized context sent to the model. |
 | `EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | Local embedding and tokenizer model. |
 | `CHROMA_PERSIST_DIRECTORY` | `./data/chroma` | Persistent local index directory. |
