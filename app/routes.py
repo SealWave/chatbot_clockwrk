@@ -207,4 +207,8 @@ def _static_file(request: Request, name: str, media_type: str) -> FileResponse:
     path = (static_root / name).resolve()
     if path.parent != static_root or not path.is_file():
         raise HTTPException(status_code=404, detail="Static asset is not available.")
-    return FileResponse(path, media_type=media_type)
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={"Cache-Control": "no-cache"},
+    )

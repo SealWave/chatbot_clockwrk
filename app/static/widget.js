@@ -231,14 +231,14 @@
       display: inline-grid;
       gap: 1px;
       max-width: 100%;
-      border: 1px solid #e5e8df;
+      border: 1px solid #b8d49a;
       border-radius: 11px;
       padding: 7px 9px;
-      background: #f8faf5;
+      background: #eaf5df;
       color: #31352b;
       text-decoration: none;
     }
-    .source-link:hover { border-color: #a1c451; background: #f2f8e7; }
+    .source-link:hover { border-color: #8eb85f; background: #dceecb; }
     .source-section { overflow: hidden; color: #31352b; font-size: 11px; font-weight: 650; text-overflow: ellipsis; }
     .error-box {
       margin: 0 16px 10px;
