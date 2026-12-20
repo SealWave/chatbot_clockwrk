@@ -15,8 +15,11 @@
     "The model provider could not complete the request.",
   ]);
   const GENERIC_ERROR = "The response could not be completed. Please try again.";
+  const MISSING_INFORMATION_TEXT =
+    "I couldn't find that information on the clockwrk website. You can book a free call with our team to discuss this.";
+  const CONTACT_URL = "https://clockwrk.io/book-a-call";
   const WELCOME_TEXT =
-    "Hi, I’m the Clockwrk assistant. What would you like to know?";
+    "Hi, I’m the Clockwrk assistant. What would you like to know? Try asking: What services do you offer? What are your plans and pricing? How does Clockwrk work? How quickly do requests take? Can I pause or cancel?";
 
   function resolveApiBase() {
     const scriptUrl = new URL(script.src, document.baseURI);
@@ -526,6 +529,17 @@
     scrollToLatest();
   }
 
+  function addContactLink(message) {
+    const link = document.createElement("a");
+    link.className = "source-link contact-link";
+    link.href = CONTACT_URL;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Contact the team";
+    message.sources.append(link);
+    scrollToLatest();
+  }
+
   function processEvent(eventName, data, message) {
     const event = eventName || data.event;
     if (event === "delta") appendDelta(message, data.text);
@@ -616,6 +630,9 @@
       }
       await readEventStream(response, assistant);
       assistant.typing.remove();
+      if (assistant.textNode.textContent === MISSING_INFORMATION_TEXT) {
+        addContactLink(assistant);
+      }
       if (!assistant.textNode.textContent && assistant.sources.childElementCount === 0) {
         assistant.bubble.remove();
       }

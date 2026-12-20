@@ -71,7 +71,7 @@ The indexed integration is assembled by `content.runtime.build_indexed_chat_serv
 
 > I couldn't find that information on the clockwrk website. You can book a free call with our team to discuss this.
 
-No booking URL is included because one has not been verified.
+When the exact missing-information fallback appears, the widget appends a **Contact the team** button linking to [Clockwrk's discovery call page](https://clockwrk.io/book-a-call). The greeting includes example questions for common topics.
 
 ## Scraper JSONL handoff and ingestion
 
