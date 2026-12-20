@@ -239,8 +239,7 @@
       text-decoration: none;
     }
     .source-link:hover { border-color: #a1c451; background: #f2f8e7; }
-    .source-title { overflow: hidden; font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-    .source-section { color: #666b60; font-size: 10px; }
+    .source-section { overflow: hidden; color: #31352b; font-size: 11px; font-weight: 650; text-overflow: ellipsis; }
     .error-box {
       margin: 0 16px 10px;
       border: 1px solid #d4b7a7;
@@ -503,18 +502,13 @@
       anchor.href = source.url;
       anchor.target = "_blank";
       anchor.rel = "noopener noreferrer";
-      const title = document.createElement("span");
-      title.className = "source-title";
-      title.textContent =
-        typeof source.page_title === "string" && source.page_title
-          ? source.page_title
-          : "Clockwrk source";
-      anchor.append(title);
       if (typeof source.section_heading === "string" && source.section_heading) {
         const section = document.createElement("span");
         section.className = "source-section";
         section.textContent = source.section_heading;
         anchor.append(section);
+      } else {
+        anchor.textContent = "Clockwrk source";
       }
       message.sources.append(anchor);
     }
