@@ -67,3 +67,10 @@
 - Source links display the relevant FAQ question without repeating the website title and have a light green tint.
 - The retrieval cutoff was adjusted so relevant Clockwrk questions no longer fall through to the default response. The fallback now includes a “Contact the team” link.
 - Prompt injection safeguards remain in place.
+
+## 2026-12-20 — Final submission materials
+
+- Ran the offline mock evaluation again: 15/15 cases passed (100%). It covers grounded answers and citations, missing information, an off-topic refusal, and three prompt-injection cases. This mode uses a deterministic mock model and does not contact Gemini.
+- Captured `deliverables/clockwrk-chatbot-demo.mp4`. The browser walkthrough uses the local indexed app and Gemini-compatible provider for two factual questions, demonstrates an off-topic refusal, and runs the actual mock evaluation command in a visible panel. No API key is shown.
+- Added `AI-REPORT.md` with architecture, knowledge-source and grounding choices, evaluation result, approximate per-question cost, five-line design summary, and limitations. Updated README with the recording link and removed the outdated statement that the greeting lists sample questions.
+- The email response remains for the user to send. No email was sent and no GitHub push was made during this step.

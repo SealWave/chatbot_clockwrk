@@ -71,7 +71,7 @@ The indexed integration is assembled by `content.runtime.build_indexed_chat_serv
 
 > I couldn't find that information on the clockwrk website. You can book a free call with our team to discuss this.
 
-When the exact missing-information fallback appears, the widget appends a **Contact the team** button linking to [Clockwrk's discovery call page](https://clockwrk.io/book-a-call). The greeting includes example questions for common topics.
+When the exact missing-information fallback appears, the widget appends a **Contact the team** button linking to [Clockwrk's discovery call page](https://clockwrk.io/book-a-call).
 
 ## Scraper JSONL handoff and ingestion
 
@@ -135,6 +135,8 @@ python -m content.evaluate --mode live
 It requires the indexing extra, a populated local Chroma collection, and `GEMINI_API_KEY`. Eligible cases make live model requests; output varies by model and corpus. Do not run it in routine CI.
 
 For a short demo recording, open `/demo`, send “Good morning,” ask about request delivery time and show its source link, ask about the undocumented internal app to show the fallback, then resize to a phone viewport and reopen the widget.
+
+The completed 1 minute 57 second walkthrough is available at [deliverables/clockwrk-chatbot-demo.mp4](deliverables/clockwrk-chatbot-demo.mp4). It shows two grounded answers with source questions, an off-topic refusal, and the mock evaluator output.
 
 ## Gemini cost estimate
 
