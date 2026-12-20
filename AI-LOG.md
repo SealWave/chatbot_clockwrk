@@ -60,3 +60,10 @@
 - Configured the settings loader to read the repository-root `.env` by default, while preserving process-environment precedence and the existing `_env_file=None` test isolation. Added a focused dotenv test and updated README setup text.
 - Verification: 25 config tests passed, followed by a clean local readiness check (`/api/health`: `ok`, provider configured, index ready). A real `POST /api/chat` request through FastAPI succeeded with HTTP 200 and returned two source links. The API key and generated answer text were not printed.
 - The first full-suite run after enabling dotenv exposed two tests coupled to absent configuration; isolated the embedding error with an injected constructor failure and set an empty key only in the browser test subprocess. Removed stale optional-import ignores now that indexing dependencies are installed. Final verification: 170 Python tests passed with 90.73% coverage; Black, Ruff, and strict mypy passed. A real streamed API call also returned HTTP 200 with delta, sources, and done events plus two trusted source URLs. The real key and answer body were not printed.
+
+## 2026-12-20 — Chat response and source presentation updates
+
+- The user reports that the committed chatbot updates now use a shorter, simpler greeting and larger question and answer text.
+- Source links display the relevant FAQ question without repeating the website title and have a light green tint.
+- The retrieval cutoff was adjusted so relevant Clockwrk questions no longer fall through to the default response. The fallback now includes a “Contact the team” link.
+- Prompt injection safeguards remain in place.
